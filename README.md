@@ -26,22 +26,21 @@ BountyHarness helps you run structured recon, attack-surface mapping, bug-class 
   <em>Figure 1 — BountyHarness data and control flow</em>
 </p>
 
-### Flow (matches numbered arrows)
+### Flow (matches numbered arrows on the diagram)
 
-1. **Hunter** imports program scope into the **Scope Guard** (paste, file, or JSON).
-2. **Hunter** triggers work through the **Approval** gate (intrusive actions need explicit allow).
-3. Approved run starts at **Recon** inside the Docker-packaged harness.
-4. **Recon** passes discovered seeds to **Surface Map**.
-5. **Surface Map** feeds endpoint inventory to **Bug Hunters**.
-6. **Bug Hunters** pass candidate findings to the **Verifier**.
-7. Every guarded action is appended to the **Action Log** (audit rail).
-8. All agent HTTP/tool traffic routes through **Scope Guard** before leaving the harness.
-9. **Scope Guard** forwards **allowed** requests to the **in-scope target**.
-10. **Scope Guard** **blocks** out-of-scope or policy-violating requests (default-deny).
-11. **Verifier** promotes reproducible issues to the **Reporter**.
-12. **Bug Hunters** and **LLM API** exchange reasoning (OpenAI-compatible, Anthropic, or Ollama).
-13. **Reporter** sends draft findings back to the **Hunter** for review.
-14. **Hunter** submits the finalized report to the **bug bounty platform** (HackerOne, Bugcrowd, etc.).
+1. **Program scope** — Hunter starts the run at **Recon** (scope loaded into the harness).
+2. **Live assets** — **Recon** → **Surface Map**.
+3. **Endpoints** — **Surface Map** → **Bug Hunters**.
+4. **Candidate bugs** — **Bug Hunters** → **Verifier**.
+5. **Verified bugs** — **Verifier** → **Reporter**.
+6. **Draft report** — **Reporter** → **Hunter** (review rail under the container).
+7. **Submit** — **Hunter** → **Platform** (bottom rail).
+8. **Every request** — pipeline agents → **Scope Guard** (default-deny enforcement).
+9. **Allowed** — **Scope Guard** → **in-scope target**.
+10. **Out of scope** — **Scope Guard** → **Blocked** (denied traffic).
+11. **Logged** — **Scope Guard** → **Action Log** (append-only audit).
+
+**Unnumbered connectors:** **Approval Gate** ↔ **Hunter** (*Approve risky tests*); **LLM** ↔ pipeline (*Optional reasoning*).
 
 ## Tech stack
 
