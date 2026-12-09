@@ -7,7 +7,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = Path(__file__).resolve().parents[1] / "docs" / "architecture.png"
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "docs" / "architecture.png"
+DOCKER_LOGO_PNG = ROOT / "docs/assets/docker-whale.png"
+DOCKER_LOGO_SVG = ROOT / "docs/assets/docker-whale.svg"
 W, H = 2400, 1500
 MARGIN = 52
 PAD_X, PAD_Y = 24, 18
@@ -114,10 +117,31 @@ def draw_approval(d, r):
     d.text((r[0] + 86, r[1] + 36), "?", fill=(160, 100, 20), font=font(22, True))
 
 
-def draw_docker_logo(d, x, y):
-    blue = (36, 150, 237)
-    d.ellipse((x, y + 16, x + 62, y + 42), fill=blue)
-    d.polygon([(x + 54, y + 26), (x + 78, y + 22), (x + 78, y + 36), (x + 54, y + 34)], fill=blue)
+def ensure_docker_logo_png() -> Path:
+    if DOCKER_LOGO_PNG.exists():
+        return DOCKER_LOGO_PNG
+    if DOCKER_LOGO_SVG.exists():
+        try:
+            import cairosvg
+
+            cairosvg.svg2png(
+                url=str(DOCKER_LOGO_SVG),
+                write_to=str(DOCKER_LOGO_PNG),
+                output_width=128,
+                output_height=128,
+            )
+        except Exception:
+            pass
+    return DOCKER_LOGO_PNG
+
+
+def paste_docker_logo(img: Image.Image, x: int, y: int, size: int = 68) -> None:
+    path = ensure_docker_logo_png()
+    if not path.exists():
+        return
+    logo = Image.open(path).convert("RGBA")
+    logo = logo.resize((size, size), Image.Resampling.LANCZOS)
+    img.paste(logo, (x, y), logo)
 
 
 def draw_card(d, node: dict, icon_fn) -> None:
@@ -242,11 +266,13 @@ def main() -> None:
     log_w = measure_width("Action Log", "Append-only", 260)
     log = make_box(dock_x2 - log_w - 40, row_bot_y, "Action Log", "Append-only", log_w)
 
-    target = make_box(ext_x, 245, "In-scope", "Authorized target", ext_w)
+    hb, ab, sb = hunter["box"], approval["box"], scope["box"]
+    exit9_y = sb[1] + max(14, (sb[3] - sb[1]) // 3)
+    exit10_y = sb[3] - max(14, (sb[3] - sb[1]) // 3)
+    card_h = PAD_Y * 2 + 58
+    target = make_box(ext_x, exit9_y - card_h // 2, "In-scope", "Authorized target", ext_w)
     blocked = make_box(ext_x, 490, "Blocked", "Out of scope", ext_w)
     platform = make_box(ext_x, 735, "Platform", "H1 / Bugcrowd", ext_w)
-
-    hb, ab, sb = hunter["box"], approval["box"], scope["box"]
     boxes = [a[0]["box"] for a in agents]
     rb, surb, bugb, vb, repb = boxes
     lb, logb = llm["box"], log["box"]
@@ -260,7 +286,6 @@ def main() -> None:
     agent_bottom = max(b[3] for b in boxes)
     audit_bus_y = agent_bottom + 32
     llm_bus_y = (bugb[3] + lb[1]) // 2
-    review_y = dock_y2 + 28
     pipe_y = cy(rb)
 
     badges: list[tuple[tuple[int, int], str, tuple[int, int, int]]] = []
@@ -285,7 +310,7 @@ def main() -> None:
 
     # --- routes under cards ---
     d.rounded_rectangle((dock_x1, dock_y1, dock_x2, dock_y2), radius=22, fill=DOCKER_BG, outline=DOCKER_BORDER, width=4)
-    draw_docker_logo(d, dock_x1 + 16, dock_y1 + 48)
+    paste_docker_logo(img, dock_x1 + 14, dock_y1 + 44, size=68)
 
     add_route(
         [right(hb), (import_x, cy(hb)), (import_x, L_import_y), (sb[0], L_import_y)],
@@ -331,18 +356,13 @@ def main() -> None:
     )
 
     srx = sb[2]
-    exit9_y = sb[1] + max(14, (sb[3] - sb[1]) // 3)
-    exit10_y = sb[3] - max(14, (sb[3] - sb[1]) // 3)
+    add_route([(srx, exit9_y), (tb[0], exit9_y)], "9", badge_seg=0)
+    drop10_x = bb[0] - 58
     add_route(
-        [(srx, exit9_y), (egress_x, exit9_y), (egress_x, cy(tb)), left(tb)],
-        "9",
-        badge_seg=0,
-    )
-    add_route(
-        [(srx, exit10_y), (egress_x, exit10_y), (egress_x, cy(bb)), left(bb)],
+        [(srx, exit10_y), (drop10_x, exit10_y), (drop10_x, cy(bb)), (bb[0], cy(bb))],
         "10",
         color=FLOW_BLOCK,
-        badge_seg=0,
+        badge_seg=1,
     )
 
     add_route(
@@ -352,19 +372,18 @@ def main() -> None:
         bidir=True,
     )
 
-    # 13 — under dock, left of Action Log
-    west_x = MARGIN + 28
+    # 13 — Reporter right edge, down container inner-right rail (clears Action Log)
+    inner_right = max(logb[2] + 36, dock_x2 - 46)
     add_route(
         [
-            bottom(repb),
-            (cx(repb), review_y),
-            (west_x, review_y),
-            (west_x, L_review),
+            right(repb),
+            (inner_right, cy(repb)),
+            (inner_right, L_review),
             (cx(hb), L_review),
             bottom(hb),
         ],
         "13",
-        badge_seg=2,
+        badge_seg=1,
     )
     add_route(
         [bottom(hb), (cx(hb), L_submit), (egress_x, L_submit), (egress_x, cy(pb)), left(pb)],
