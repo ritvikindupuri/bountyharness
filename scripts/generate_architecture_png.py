@@ -23,7 +23,8 @@ TEXT = (20, 28, 45)
 SUB = (90, 100, 115)
 FLOW = (28, 110, 92)
 FLOW_BLOCK = (200, 55, 55)
-AUDIT = (120, 90, 170)
+AUDIT = (95, 60, 160)
+AUDIT_BRIGHT = (130, 85, 200)
 
 
 def font(sz: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -159,6 +160,21 @@ def poly(d, pts, color, w=4):
         d.line([pts[i], pts[i + 1]], fill=color, width=w)
 
 
+def seg_mid(a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
+    return ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
+
+
+def ortho_pts(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Ensure each segment is axis-aligned (insert corners if needed)."""
+    out = [points[0]]
+    for p in points[1:]:
+        prev = out[-1]
+        if prev[0] != p[0] and prev[1] != p[1]:
+            out.append((p[0], prev[1]))
+        out.append(p)
+    return out
+
+
 def arrow_head(d, a, b, color):
     x1, y1 = a
     x2, y2 = b
@@ -236,70 +252,124 @@ def main() -> None:
     lb, logb = llm["box"], log["box"]
     tb, bb, pb = target["box"], blocked["box"], platform["box"]
 
-    L_import = 175
-    L_review = 1100
-    L_submit = 1290
+    L_review = 1110
+    L_submit = 1295
+    L_import_y = sb[1] + 28
+    import_x = dock_x1 - 18
     egress_x = ext_x - 56
     agent_bottom = max(b[3] for b in boxes)
+    audit_bus_y = agent_bottom + 32
+    llm_bus_y = (bugb[3] + lb[1]) // 2
+    review_y = dock_y2 + 28
+    pipe_y = cy(rb)
 
     badges: list[tuple[tuple[int, int], str, tuple[int, int, int]]] = []
 
-    def add_route(pts, num, color=FLOW, badge_xy=None, bidir=False):
-        poly(d, pts, color)
+    def add_route(
+        pts,
+        num,
+        color=FLOW,
+        *,
+        badge_seg: int = 0,
+        bidir: bool = False,
+        width: int = 4,
+    ) -> list[tuple[int, int]]:
+        pts = ortho_pts(pts)
+        poly(d, pts, color, width)
         arrow_head(d, pts[-2], pts[-1], color)
         if bidir:
             arrow_head(d, pts[1], pts[0], color)
-        badges.append((badge_xy or pts[len(pts) // 2], num, color))
+        seg = max(0, min(badge_seg, len(pts) - 2))
+        badges.append((seg_mid(pts[seg], pts[seg + 1]), num, color))
+        return pts
 
     # --- routes under cards ---
     d.rounded_rectangle((dock_x1, dock_y1, dock_x2, dock_y2), radius=22, fill=DOCKER_BG, outline=DOCKER_BORDER, width=4)
-    draw_docker_logo(d, dock_x1 + 16, dock_y1 + 12)
+    draw_docker_logo(d, dock_x1 + 16, dock_y1 + 48)
 
     add_route(
-        [right(hb), (220, cy(hb)), (220, L_import), (sb[0], L_import), top(sb)],
+        [right(hb), (import_x, cy(hb)), (import_x, L_import_y), (sb[0], L_import_y)],
         "1",
-        badge_xy=(580, L_import - 48),
+        badge_seg=1,
     )
-    add_route([right(hb), left(ab)], "2", badge_xy=((hb[2] + ab[0]) // 2, cy(hb) - 56))
+    elbow2 = max(hb[2], ab[2]) + 42
     add_route(
-        [bottom(ab), (cx(ab), row_mid_y - 62), (rb[0], row_mid_y - 62), top(rb)],
+        [right(hb), (elbow2, cy(hb)), (elbow2, cy(ab)), left(ab)],
+        "2",
+        badge_seg=1,
+    )
+    ch3 = row_mid_y - 62
+    add_route(
+        [bottom(ab), (cx(ab), ch3), (cx(rb), ch3), (cx(rb), rb[1])],
         "3",
-        badge_xy=(cx(ab) + 60, row_mid_y - 98),
+        badge_seg=1,
     )
-    add_route([right(rb), left(surb)], "4", badge_xy=((rb[2] + surb[0]) // 2, row_mid_y - 52))
-    add_route([right(surb), left(bugb)], "5", badge_xy=((surb[2] + bugb[0]) // 2, row_mid_y - 52))
-    add_route([right(bugb), left(vb)], "6", badge_xy=((bugb[2] + vb[0]) // 2, row_mid_y - 52))
-    add_route([right(vb), left(repb)], "11", badge_xy=((vb[2] + repb[0]) // 2, row_mid_y - 52))
+    add_route([right(rb), left(surb)], "4", badge_seg=0)
+    add_route([right(surb), left(bugb)], "5", badge_seg=0)
+    add_route([right(bugb), left(vb)], "6", badge_seg=0)
+    add_route([right(vb), left(repb)], "11", badge_seg=0)
 
-    log_y = cy(logb)
-    poly(d, [(spine_x, sb[3]), (spine_x, log_y)], AUDIT, 3)
-    for b in [sb, rb, surb, bugb, vb, repb]:
-        yy = cy(b)
-        poly(d, [(b[2], yy), (spine_x, yy)], AUDIT, 2)
-    add_route([(spine_x, log_y), left(logb)], "7", color=AUDIT, badge_xy=((spine_x + logb[0]) // 2, log_y - 54))
-
+    # 7 — visible audit bus below pipeline → spine → Action Log
+    audit_spine_x = logb[0] - 36
+    for b in [rb, surb, bugb, vb, repb]:
+        poly(d, [(cx(b), b[3]), (cx(b), audit_bus_y)], AUDIT_BRIGHT, 5)
+    poly(d, [(cx(rb), audit_bus_y), (audit_spine_x, audit_bus_y)], AUDIT_BRIGHT, 6)
+    poly(d, [(audit_spine_x, audit_bus_y), (audit_spine_x, cy(logb))], AUDIT_BRIGHT, 6)
     add_route(
-        [top(bugb), (cx(bugb), agent_bottom + 48), (cx(sb), agent_bottom + 48), (cx(sb), sb[3])],
+        [(audit_spine_x, cy(logb)), left(logb)],
+        "7",
+        color=AUDIT_BRIGHT,
+        badge_seg=0,
+        width=6,
+    )
+
+    shelf8 = agent_bottom + 50
+    add_route(
+        [top(bugb), (cx(bugb), shelf8), (cx(sb), shelf8), (cx(sb), sb[3])],
         "8",
-        badge_xy=(cx(sb) + 72, agent_bottom + 14),
+        badge_seg=1,
     )
 
     srx = sb[2]
-    ay, dy = sb[1] + 34, sb[1] + 58
-    add_route([(srx, ay), (egress_x, ay), (egress_x, cy(tb)), left(tb)], "9", badge_xy=((srx + egress_x) // 2, ay - 50))
-    add_route([(srx, dy), (egress_x, dy), (egress_x, cy(bb)), left(bb)], "10", color=FLOW_BLOCK, badge_xy=((srx + egress_x) // 2, dy - 50))
-
-    add_route([bottom(bugb), top(lb)], "12", badge_xy=(cx(bugb) + 64, (bugb[3] + lb[1]) // 2), bidir=True)
+    exit9_y = sb[1] + max(14, (sb[3] - sb[1]) // 3)
+    exit10_y = sb[3] - max(14, (sb[3] - sb[1]) // 3)
+    add_route(
+        [(srx, exit9_y), (egress_x, exit9_y), (egress_x, cy(tb)), left(tb)],
+        "9",
+        badge_seg=0,
+    )
+    add_route(
+        [(srx, exit10_y), (egress_x, exit10_y), (egress_x, cy(bb)), left(bb)],
+        "10",
+        color=FLOW_BLOCK,
+        badge_seg=0,
+    )
 
     add_route(
-        [bottom(repb), (cx(repb), L_review), (cx(hb), L_review), bottom(hb)],
+        [bottom(bugb), (cx(bugb), llm_bus_y), (cx(lb), llm_bus_y), top(lb)],
+        "12",
+        badge_seg=1,
+        bidir=True,
+    )
+
+    # 13 — under dock, left of Action Log
+    west_x = MARGIN + 28
+    add_route(
+        [
+            bottom(repb),
+            (cx(repb), review_y),
+            (west_x, review_y),
+            (west_x, L_review),
+            (cx(hb), L_review),
+            bottom(hb),
+        ],
         "13",
-        badge_xy=((cx(repb) + cx(hb)) // 2, L_review + 48),
+        badge_seg=2,
     )
     add_route(
         [bottom(hb), (cx(hb), L_submit), (egress_x, L_submit), (egress_x, cy(pb)), left(pb)],
         "14",
-        badge_xy=((cx(hb) + egress_x) // 2, L_submit + 48),
+        badge_seg=1,
     )
 
     # --- cards on top of routes ---
@@ -314,7 +384,12 @@ def main() -> None:
     draw_card(d, blocked, draw_block)
     draw_card(d, platform, draw_platform)
 
-    d.text((dock_x1 + 88, dock_y1 + 14), "Docker container — BountyHarness runtime", fill=DOCKER_BORDER, font=font(21, True))
+    d.text(
+        (dock_x1 + 88, dock_y1 + 52),
+        "Docker container — BountyHarness runtime",
+        fill=DOCKER_BORDER,
+        font=font(21, True),
+    )
 
     for pos, num, color in badges:
         draw_badge(d, pos, num, color)
