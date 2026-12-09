@@ -39,4 +39,4 @@ pip install pillow
 python scripts/generate_architecture_png.py
 ```
 
-Output: `docs/architecture.png`
+Output: `docs/architecture.png` (2400×1500, lane layout with icons and orthogonal flows)

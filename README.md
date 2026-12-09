@@ -21,24 +21,27 @@ BountyHarness helps you run structured recon, attack-surface mapping, bug-class 
 ## System architecture
 
 <p align="center">
-  <img src="docs/architecture.png" alt="BountyHarness system architecture" width="900" />
+  <img src="docs/architecture.png" alt="BountyHarness system architecture" width="1200" />
   <br />
   <em>Figure 1 — BountyHarness data and control flow</em>
 </p>
 
 ### Flow (matches numbered arrows)
 
-1. Hunter issues a command via **CLI** or **MCP client**.
-2. **Scope guard** evaluates the target (asset rules, DNS, rate limits, headers) and writes to the **action log**.
-3. Approved work enters the **recon** phase (seeds, live hosts, tech/JS hints).
-4. **Surface map** enumerates endpoints and tags (API, auth-gated, links).
-5. **Bug hunters** run bug-class strategies over the surface map (all HTTP via scope guard).
-6. **Verifier** replays concrete requests and promotes only reproducible findings.
-7. **Reporter** drafts title, severity, CVSS, steps, impact, and remediation (optional LLM assist).
-8. Reports reference **in-scope targets** only.
-9. Feedback loops ensure blocked or out-of-scope traffic never reaches hunters unchecked.
-10. **Docker runtime** packages the harness for local or containerized execution.
-11. **LLM provider** (OpenAI-compatible, Anthropic, Ollama) augments reporting when configured.
+1. **Hunter** imports program scope into the **Scope Guard** (paste, file, or JSON).
+2. **Hunter** triggers work through the **Approval** gate (intrusive actions need explicit allow).
+3. Approved run starts at **Recon** inside the Docker-packaged harness.
+4. **Recon** passes discovered seeds to **Surface Map**.
+5. **Surface Map** feeds endpoint inventory to **Bug Hunters**.
+6. **Bug Hunters** pass candidate findings to the **Verifier**.
+7. Every guarded action is appended to the **Action Log** (audit rail).
+8. All agent HTTP/tool traffic routes through **Scope Guard** before leaving the harness.
+9. **Scope Guard** forwards **allowed** requests to the **in-scope target**.
+10. **Scope Guard** **blocks** out-of-scope or policy-violating requests (default-deny).
+11. **Verifier** promotes reproducible issues to the **Reporter**.
+12. **Bug Hunters** and **LLM API** exchange reasoning (OpenAI-compatible, Anthropic, or Ollama).
+13. **Reporter** sends draft findings back to the **Hunter** for review.
+14. **Hunter** submits the finalized report to the **bug bounty platform** (HackerOne, Bugcrowd, etc.).
 
 ## Tech stack
 
