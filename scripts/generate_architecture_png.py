@@ -264,10 +264,10 @@ def main() -> None:
     bar_card(d, log, "Action Log", "Append-only audit trail", log_bar)
 
     y9 = scope[1] + 30
-    blk = (ext_x, 468, ext_x + ext_w, 556)
-    y10 = cy(blk)
     tgt = (ext_x, y9 - 44, ext_x + ext_w, y9 + 44)
-    plat = (ext_x, 740, ext_x + ext_w, 828)
+    blk = (ext_x, y9 + 72, ext_x + ext_w, y9 + 160)
+    y10 = cy(blk)
+    plat = (ext_x, dock[3] - 20, ext_x + ext_w, dock[3] + 68)
     card(d, tgt, "In-scope", "Authorized target", target)
     card(d, blk, "Blocked", "Out of scope", block)
     card(d, plat, "Platform", "H1 / Bugcrowd", platform)
