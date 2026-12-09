@@ -33,14 +33,14 @@ BountyHarness helps you run structured recon, attack-surface mapping, bug-class 
 3. **Endpoints** — **Surface Map** → **Bug Hunters**.
 4. **Candidate bugs** — **Bug Hunters** → **Verifier**.
 5. **Verified bugs** — **Verifier** → **Reporter**.
-6. **Draft report** — **Reporter** → **Hunter** (review rail under the container).
-7. **Submit** — **Hunter** → **Platform** (bottom rail).
-8. **Every request** — pipeline agents → **Scope Guard** (default-deny enforcement).
+6. **Draft report** — **Reporter** → **Hunter** (rail under the pipeline).
+7. **Submit** — **Hunter** → **Platform** (rail along the bottom).
+8. **Every request** — pipeline → **Scope Guard** (default-deny enforcement).
 9. **Allowed** — **Scope Guard** → **in-scope target**.
 10. **Out of scope** — **Scope Guard** → **Blocked** (denied traffic).
 11. **Logged** — **Scope Guard** → **Action Log** (append-only audit).
 
-**Unnumbered connectors:** **Approval Gate** ↔ **Hunter** (*Approve risky tests*); **LLM** ↔ pipeline (*Optional reasoning*).
+**Unnumbered connectors:** **Approval Gate** ↔ **Hunter** (*Approve risky tests*); **LLM** ↔ **Bug Hunters** (*Optional reasoning*).
 
 ## Tech stack
 
@@ -160,6 +160,10 @@ Expose tools such as `scope_http_get`, `scope_check_url`, `pipeline_run`, and `a
 ### 9. Regenerate architecture diagram
 
 ```bash
+# Graphviz (dot) lays out the diagram. Pillow draws the icons and caption.
+# Debian/Ubuntu:
+sudo apt-get install -y graphviz
+# macOS: brew install graphviz
 pip install pillow
 python scripts/generate_architecture_png.py
 ```

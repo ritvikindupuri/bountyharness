@@ -35,8 +35,9 @@ Report drafted: /tmp/bh-demo-ws/reports/<finding-id>.md
 ## Regenerating architecture diagram
 
 ```
+# Requires Graphviz (`apt install graphviz` or `brew install graphviz`) and Pillow.
 pip install pillow
 python scripts/generate_architecture_png.py
 ```
 
-Output: `docs/architecture.png` (2400×1500, lane layout with icons and orthogonal flows)
+Output: `docs/architecture.png` (Graphviz `dot`, rankdir=LR, orthogonal edges, embedded icons). The generator checks that labels do not cover nodes and that the PNG is at least 2400px wide.
