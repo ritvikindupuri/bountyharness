@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/architecture.png — lane layout, icons, orthogonal numbered flows."""
+"""Generate docs/architecture.png — text-sized cards, orthogonal zero-crossing routes."""
 
 from __future__ import annotations
 
@@ -9,6 +9,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "architecture.png"
 W, H = 2400, 1500
+MARGIN = 52
+PAD_X, PAD_Y = 24, 18
+ICON_W = 72
+TEXT_X_OFF = ICON_W + 18
+
 BG = (248, 250, 253)
 DOCKER_BG = (240, 247, 255)
 DOCKER_BORDER = (36, 150, 237)
@@ -28,147 +33,149 @@ def font(sz: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Imag
         else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     )
     p = Path(name)
-    if p.exists():
-        return ImageFont.truetype(str(p), sz)
-    return ImageFont.load_default()
+    return ImageFont.truetype(str(p), sz) if p.exists() else ImageFont.load_default()
 
 
-def card(d: ImageDraw.ImageDraw, box: tuple[int, int, int, int], title: str, sub: str) -> None:
-    d.rounded_rectangle(box, radius=18, fill=CARD, outline=CARD_BORDER, width=2)
-    d.text((box[0] + 96, box[1] + 22), title, fill=TEXT, font=font(26, True))
-    d.text((box[0] + 96, box[1] + 56), sub, fill=SUB, font=font(19))
+def text_w(s: str, fnt) -> float:
+    return fnt.getlength(s) if hasattr(fnt, "getlength") else len(s) * 12
 
 
-def icon_area(box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
-    return (box[0] + 12, box[1] + 14, box[0] + 84, box[1] + 86)
+def make_box(x: int, y: int, title: str, subtitle: str, width: int) -> dict:
+    h = PAD_Y * 2 + 58
+    return {"box": (x, y, x + width, y + h), "title": title, "sub": subtitle, "w": width}
 
 
-def draw_person(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
+def measure_width(title: str, subtitle: str, min_w: int) -> int:
+    ft, fs = font(24, True), font(18)
+    need = int(max(text_w(title, ft), text_w(subtitle, fs))) + TEXT_X_OFF + PAD_X * 2 + 8
+    return max(min_w, need)
+
+
+# --- icons (same as before, abbreviated) ---
+
+
+def draw_person(d, r):
     cx = (r[0] + r[2]) // 2
-    d.ellipse((cx - 12, r[1] + 8, cx + 12, r[1] + 32), fill=(70, 130, 200))
-    d.pieslice((cx - 22, r[1] + 34, cx + 22, r[1] + 82), 180, 0, fill=(70, 130, 200))
+    d.ellipse((cx - 14, r[1] + 10, cx + 14, r[1] + 38), fill=(70, 130, 200))
+    d.pieslice((cx - 26, r[1] + 40, cx + 26, r[3] - 8), 180, 0, fill=(70, 130, 200))
 
 
-def draw_shield(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
+def draw_shield(d, r):
     cx = (r[0] + r[2]) // 2
     d.polygon(
-        [
-            (cx, r[1] + 6),
-            (r[2] - 6, r[1] + 22),
-            (r[2] - 10, r[3] - 12),
-            (cx, r[3] - 4),
-            (r[0] + 10, r[3] - 12),
-            (r[0] + 6, r[1] + 22),
-        ],
-        fill=(45, 120, 200),
-        outline=(20, 70, 140),
+        [(cx, r[1] + 8), (r[2] - 8, r[1] + 26), (r[2] - 12, r[3] - 14), (cx, r[3] - 6),
+         (r[0] + 12, r[3] - 14), (r[0] + 8, r[1] + 26)],
+        fill=(45, 120, 200), outline=(20, 70, 140),
     )
-    d.line([(cx - 10, r[1] + 36), (cx + 10, r[1] + 36)], fill=(255, 255, 255), width=3)
-    d.line([(cx, r[1] + 30), (cx, r[3] - 22)], fill=(255, 255, 255), width=3)
+    d.line([(cx - 12, r[1] + 40), (cx + 12, r[1] + 40)], fill=(255, 255, 255), width=3)
+    d.line([(cx, r[1] + 34), (cx, r[3] - 24)], fill=(255, 255, 255), width=3)
 
 
-def draw_robot(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int], accent: tuple[int, int, int]) -> None:
-    d.rounded_rectangle((r[0] + 10, r[1] + 18, r[2] - 10, r[3] - 8), radius=8, fill=accent)
-    d.ellipse((r[0] + 18, r[1] + 28, r[0] + 28, r[1] + 38), fill=(255, 255, 255))
-    d.ellipse((r[2] - 28, r[1] + 28, r[2] - 18, r[1] + 38), fill=(255, 255, 255))
-    d.rectangle((r[0] + 22, r[1] + 8, r[2] - 22, r[1] + 18), fill=accent)
+def draw_robot(d, r, color):
+    d.rounded_rectangle((r[0] + 8, r[1] + 22, r[2] - 8, r[3] - 10), radius=8, fill=color)
+    d.ellipse((r[0] + 16, r[1] + 32, r[0] + 28, r[1] + 44), fill=(255, 255, 255))
+    d.ellipse((r[2] - 28, r[1] + 32, r[2] - 16, r[1] + 44), fill=(255, 255, 255))
+    d.rectangle((r[0] + 18, r[1] + 10, r[2] - 18, r[1] + 22), fill=color)
 
 
-def draw_log(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
-    d.rounded_rectangle((r[0] + 12, r[1] + 8, r[2] - 8, r[3] - 6), radius=6, fill=(250, 245, 230), outline=AUDIT, width=2)
-    for i, yy in enumerate(range(r[1] + 22, r[3] - 12, 10)):
-        d.line([(r[0] + 18, yy), (r[2] - 14 - i * 3, yy)], fill=AUDIT, width=2)
+def draw_log(d, r):
+    d.rounded_rectangle((r[0] + 10, r[1] + 12, r[2] - 10, r[3] - 12), radius=6, fill=(250, 245, 230), outline=AUDIT, width=2)
+    for i, yy in enumerate(range(r[1] + 28, r[3] - 16, 11)):
+        d.line([(r[0] + 16, yy), (r[2] - 16 - i * 2, yy)], fill=AUDIT, width=2)
 
 
-def draw_cloud(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
-    d.ellipse((r[0] + 8, r[1] + 22, r[0] + 32, r[1] + 46), fill=(100, 170, 230))
-    d.ellipse((r[0] + 22, r[1] + 14, r[0] + 48, r[1] + 40), fill=(100, 170, 230))
-    d.ellipse((r[0] + 36, r[1] + 22, r[2] - 8, r[1] + 48), fill=(100, 170, 230))
+def draw_cloud(d, r):
+    d.ellipse((r[0] + 10, r[1] + 28, r[0] + 36, r[1] + 54), fill=(100, 170, 230))
+    d.ellipse((r[0] + 28, r[1] + 18, r[0] + 56, r[1] + 48), fill=(100, 170, 230))
+    d.ellipse((r[0] + 48, r[1] + 28, r[2] - 10, r[1] + 56), fill=(100, 170, 230))
 
 
-def draw_target(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
+def draw_target(d, r):
     cx, cy = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
-    for rad, col in ((26, (220, 80, 80)), (18, (255, 255, 255)), (10, (220, 80, 80)), (4, (255, 255, 255))):
+    for rad, col in ((24, (220, 80, 80)), (16, (255, 255, 255)), (9, (220, 80, 80)), (3, (255, 255, 255))):
         d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=col)
 
 
-def draw_platform(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
-    d.rounded_rectangle((r[0] + 8, r[1] + 20, r[2] - 8, r[3] - 10), radius=8, fill=(60, 180, 120), outline=(30, 120, 80), width=2)
-    d.polygon([(r[0] + 20, r[1] + 12), (r[2] - 20, r[1] + 12), (r[2] - 14, r[1] + 22), (r[0] + 14, r[1] + 22)], fill=(40, 140, 95))
+def draw_platform(d, r):
+    d.rounded_rectangle((r[0] + 10, r[1] + 28, r[2] - 10, r[3] - 14), radius=8, fill=(60, 180, 120), outline=(30, 120, 80), width=2)
+    d.polygon([(r[0] + 22, r[1] + 16), (r[2] - 22, r[1] + 16), (r[2] - 16, r[1] + 28), (r[0] + 16, r[1] + 28)], fill=(40, 140, 95))
 
 
-def draw_block(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
+def draw_block(d, r):
     cx, cy = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
-    d.ellipse((cx - 28, cy - 28, cx + 28, cy + 28), outline=FLOW_BLOCK, width=4)
-    d.line([(r[0] + 14, r[1] + 14), (r[2] - 14, r[3] - 14)], fill=FLOW_BLOCK, width=6)
-    d.line([(r[2] - 14, r[1] + 14), (r[0] + 14, r[3] - 14)], fill=FLOW_BLOCK, width=6)
+    d.ellipse((cx - 26, cy - 26, cx + 26, cy + 26), outline=FLOW_BLOCK, width=4)
+    d.line([(r[0] + 16, r[1] + 16), (r[2] - 16, r[3] - 16)], fill=FLOW_BLOCK, width=5)
+    d.line([(r[2] - 16, r[1] + 16), (r[0] + 16, r[3] - 16)], fill=FLOW_BLOCK, width=5)
 
 
-def draw_approval(d: ImageDraw.ImageDraw, r: tuple[int, int, int, int]) -> None:
-    d.rounded_rectangle((r[0] + 10, r[1] + 14, r[2] - 10, r[3] - 12), radius=10, fill=(255, 236, 200), outline=(200, 140, 40), width=2)
-    d.text((r[0] + 24, r[1] + 36), "Allow?", fill=(160, 100, 20), font=font(18, True))
+def draw_approval(d, r):
+    d.rounded_rectangle((r[0] + 10, r[1] + 20, r[2] - 10, r[3] - 16), radius=10, fill=(255, 236, 200), outline=(200, 140, 40), width=2)
+    d.text((r[0] + 86, r[1] + 36), "?", fill=(160, 100, 20), font=font(22, True))
 
 
-def draw_docker_logo(d: ImageDraw.ImageDraw, x: int, y: int) -> None:
+def draw_docker_logo(d, x, y):
     blue = (36, 150, 237)
-    d.ellipse((x, y + 18, x + 70, y + 48), fill=blue)
-    d.polygon([(x + 62, y + 30), (x + 92, y + 24), (x + 92, y + 40), (x + 62, y + 38)], fill=blue)
-    for i, bx in enumerate(range(x + 8, x + 52, 12)):
-        d.rectangle((bx, y + 8 + (i % 2) * 4, bx + 8, y + 18 + (i % 2) * 4), fill=blue)
+    d.ellipse((x, y + 16, x + 62, y + 42), fill=blue)
+    d.polygon([(x + 54, y + 26), (x + 78, y + 22), (x + 78, y + 36), (x + 54, y + 34)], fill=blue)
 
 
-def mid(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+def draw_card(d, node: dict, icon_fn) -> None:
+    box = node["box"]
+    d.rounded_rectangle(box, radius=16, fill=CARD, outline=CARD_BORDER, width=2)
+    h = box[3] - box[1]
+    ir = (box[0] + 12, box[1] + (h - ICON_W) // 2, box[0] + 12 + ICON_W, box[1] + (h + ICON_W) // 2)
+    icon_fn(d, ir)
+    ft, fs = font(24, True), font(18)
+    d.text((box[0] + TEXT_X_OFF, box[1] + PAD_Y), node["title"], fill=TEXT, font=ft)
+    d.text((box[0] + TEXT_X_OFF, box[1] + PAD_Y + 30), node["sub"], fill=SUB, font=fs)
 
 
-def edge_right(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    return (box[2], (box[1] + box[3]) // 2)
+def cx(b):
+    return (b[0] + b[2]) // 2
 
 
-def edge_left(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    return (box[0], (box[1] + box[3]) // 2)
+def cy(b):
+    return (b[1] + b[3]) // 2
 
 
-def edge_top(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    return ((box[0] + box[2]) // 2, box[1])
+def right(b):
+    return b[2], cy(b)
 
 
-def edge_bottom(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    return ((box[0] + box[2]) // 2, box[3])
+def left(b):
+    return b[0], cy(b)
 
 
-def ortho_arrow(
-    d: ImageDraw.ImageDraw,
-    points: list[tuple[int, int]],
-    num: str,
-    *,
-    color: tuple[int, int, int] = FLOW,
-    bidirectional: bool = False,
-    badge_at: tuple[int, int] | None = None,
-) -> None:
-    for i in range(len(points) - 1):
-        d.line([points[i], points[i + 1]], fill=color, width=4)
-    x1, y1 = points[-2]
-    x2, y2 = points[-1]
+def top(b):
+    return cx(b), b[1]
+
+
+def bottom(b):
+    return cx(b), b[3]
+
+
+def poly(d, pts, color, w=4):
+    for i in range(len(pts) - 1):
+        d.line([pts[i], pts[i + 1]], fill=color, width=w)
+
+
+def arrow_head(d, a, b, color):
+    x1, y1 = a
+    x2, y2 = b
     if abs(x2 - x1) >= abs(y2 - y1):
-        tip = (x2 - 12 if x2 > x1 else x2 + 12, y2)
-        d.polygon([(x2, y2), (tip[0], y2 - 7), (tip[0], y2 + 7)], fill=color)
-        if bidirectional:
-            tip2 = (x1 + 12 if x2 > x1 else x1 - 12, y1)
-            d.polygon([(x1, y1), (tip2[0], y1 - 7), (tip2[0], y1 + 7)], fill=color)
+        tx = x2 - 14 if x2 > x1 else x2 + 14
+        d.polygon([(x2, y2), (tx, y2 - 8), (tx, y2 + 8)], fill=color)
     else:
-        tip = (x2, y2 - 12 if y2 > y1 else y2 + 12)
-        d.polygon([(x2, y2), (x2 - 7, tip[1]), (x2 + 7, tip[1])], fill=color)
-        if bidirectional:
-            tip2 = (x1, y1 + 12 if y2 > y1 else y1 - 12)
-            d.polygon([(x1, y1), (x1 - 7, tip2[1]), (x1 + 7, tip2[1])], fill=color)
+        ty = y2 - 14 if y2 > y1 else y2 + 14
+        d.polygon([(x2, y2), (x2 - 8, ty), (x2 + 8, ty)], fill=color)
 
-    bx, by = badge_at if badge_at else points[len(points) // 2]
-    badge_r = 22
-    d.ellipse((bx - badge_r, by - badge_r, bx + badge_r, by + badge_r), fill=(255, 255, 255), outline=color, width=3)
+
+def draw_badge(d, pos, num, color=FLOW):
+    x, y = pos
+    r = 24
+    d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255), outline=color, width=3)
     fnt = font(22, True)
-    tw = fnt.getlength(num) if hasattr(fnt, "getlength") else 12
-    d.text((bx - tw / 2, by - 14), num, fill=color, font=fnt)
+    d.text((x - text_w(num, fnt) / 2, y - 15), num, fill=color, font=fnt)
 
 
 def main() -> None:
@@ -177,143 +184,147 @@ def main() -> None:
     d = ImageDraw.Draw(img)
 
     title = "BountyHarness — System Architecture"
-    fnt_t = font(36, True)
-    tw = fnt_t.getlength(title) if hasattr(fnt_t, "getlength") else 400
-    d.text(((W - tw) / 2, 36), title, fill=TEXT, font=fnt_t)
+    ft = font(36, True)
+    d.text(((W - text_w(title, ft)) / 2, 32), title, fill=TEXT, font=ft)
 
-    dock = (260, 130, 2050, 1220)
-    d.rounded_rectangle(dock, radius=24, fill=DOCKER_BG, outline=DOCKER_BORDER, width=4)
-    draw_docker_logo(d, 280, 145)
-    d.text((360, 148), "Docker container — BountyHarness runtime", fill=DOCKER_BORDER, font=font(22, True))
+    dock_x1, dock_y1, dock_x2, dock_y2 = 270, 130, 1870, 980
+    row_top_y, row_mid_y, row_bot_y = 210, 485, 785
+    gap = 22
 
-    hunter = (40, 560, 230, 700)
-    approval = (280, 560, 470, 700)
-    scope = (900, 200, 1180, 360)
-    recon = (400, 820, 600, 960)
-    surface = (640, 820, 840, 960)
-    hunters = (880, 820, 1120, 960)
-    verifier = (1160, 820, 1360, 960)
-    reporter = (1400, 820, 1620, 960)
-    llm = (900, 1040, 1100, 1180)
-    log = (1780, 200, 1990, 1120)
-    target = (2140, 460, 2340, 600)
-    blocked = (2140, 680, 2340, 800)
-    platform = (2140, 980, 2340, 1120)
+    ext_w = measure_width("Platform", "H1 / Bugcrowd", 260)
+    ext_x = W - MARGIN - ext_w
 
-    for box, t, s, fn in (
-        (hunter, "Hunter", "CLI / MCP", draw_person),
-        (approval, "Approval", "Intrusive gate", draw_approval),
-        (scope, "Scope Guard", "Default-deny", draw_shield),
-        (recon, "Recon", "Hosts & assets", lambda dr, ia: draw_robot(dr, ia, (90, 150, 210))),
-        (surface, "Surface Map", "Endpoints", lambda dr, ia: draw_robot(dr, ia, (100, 160, 120))),
-        (hunters, "Bug Hunters", "IDOR / XSS…", lambda dr, ia: draw_robot(dr, ia, (130, 110, 190))),
-        (verifier, "Verifier", "Reproduce", lambda dr, ia: draw_robot(dr, ia, (110, 140, 170))),
-        (reporter, "Reporter", "Draft report", lambda dr, ia: draw_robot(dr, ia, (90, 130, 150))),
-        (llm, "LLM API", "BYOK models", draw_cloud),
-        (log, "Action Log", "Append-only", draw_log),
-        (target, "In-scope", "Authorized target", draw_target),
-        (blocked, "Blocked", "Out of scope", draw_block),
-        (platform, "Platform", "H1 / Bugcrowd", draw_platform),
-    ):
-        card(d, box, t, s)
-        fn(d, icon_area(box))
+    hunter_w = measure_width("Hunter", "CLI / MCP", 220)
+    hunter = make_box(MARGIN, 510, "Hunter", "CLI / MCP", hunter_w)
 
-    bus_x = 1700
-    lane_y = (recon[1] + recon[3]) // 2
-    scope_lane_y = 230
+    approval_w = measure_width("Approval", "Intrusive gate", 250)
+    approval = make_box(330, row_top_y, "Approval", "Intrusive gate", approval_w)
+    scope_w = measure_width("Scope Guard", "Default-deny", 300)
+    scope = make_box(760, row_top_y - 6, "Scope Guard", "Default-deny", scope_w)
 
-    # 1 — scope import (left channel, above pipeline)
-    p1 = [edge_right(hunter), (320, hunter[1] + 70), (320, scope_lane_y), edge_left(scope)]
-    ortho_arrow(d, p1, "1", badge_at=(600, scope_lane_y))
+    pipeline_x1 = 310
+    spine_x = dock_x2 - 130
+    n = 5
+    slot = (spine_x - pipeline_x1 - gap * (n - 1)) // n
+    agent_defs = [
+        ("Recon", "Hosts & assets", (90, 150, 210)),
+        ("Surface Map", "Endpoints", (100, 160, 120)),
+        ("Bug Hunters", "IDOR / XSS…", (130, 110, 190)),
+        ("Verifier", "Reproduce", (110, 140, 170)),
+        ("Reporter", "Draft report", (90, 130, 150)),
+    ]
+    agents = []
+    ax = pipeline_x1
+    for t, s, col in agent_defs:
+        w = max(measure_width(t, s, 240), slot)
+        node = make_box(ax, row_mid_y, t, s, w)
+        agents.append((node, col))
+        ax = node["box"][2] + gap
 
-    # 2 — approval gate
-    ortho_arrow(d, [edge_right(hunter), edge_left(approval)], "2", badge_at=(255, 630))
+    llm_w = measure_width("LLM API", "BYOK models", 250)
+    llm = make_box(330, row_bot_y, "LLM API", "BYOK models", llm_w)
+    log_w = measure_width("Action Log", "Append-only", 260)
+    log = make_box(dock_x2 - log_w - 40, row_bot_y, "Action Log", "Append-only", log_w)
 
-    # 3 — start pipeline (dedicated channel x=540, avoids 1–2)
-    ortho_arrow(
-        d,
-        [
-            edge_bottom(approval),
-            (540, approval[3]),
-            (540, 790),
-            (recon[0], 790),
-            edge_left(recon),
-        ],
+    target = make_box(ext_x, 245, "In-scope", "Authorized target", ext_w)
+    blocked = make_box(ext_x, 490, "Blocked", "Out of scope", ext_w)
+    platform = make_box(ext_x, 735, "Platform", "H1 / Bugcrowd", ext_w)
+
+    hb, ab, sb = hunter["box"], approval["box"], scope["box"]
+    boxes = [a[0]["box"] for a in agents]
+    rb, surb, bugb, vb, repb = boxes
+    lb, logb = llm["box"], log["box"]
+    tb, bb, pb = target["box"], blocked["box"], platform["box"]
+
+    L_import = 175
+    L_review = 1100
+    L_submit = 1290
+    egress_x = ext_x - 56
+    agent_bottom = max(b[3] for b in boxes)
+
+    badges: list[tuple[tuple[int, int], str, tuple[int, int, int]]] = []
+
+    def add_route(pts, num, color=FLOW, badge_xy=None, bidir=False):
+        poly(d, pts, color)
+        arrow_head(d, pts[-2], pts[-1], color)
+        if bidir:
+            arrow_head(d, pts[1], pts[0], color)
+        badges.append((badge_xy or pts[len(pts) // 2], num, color))
+
+    # --- routes under cards ---
+    d.rounded_rectangle((dock_x1, dock_y1, dock_x2, dock_y2), radius=22, fill=DOCKER_BG, outline=DOCKER_BORDER, width=4)
+    draw_docker_logo(d, dock_x1 + 16, dock_y1 + 12)
+
+    add_route(
+        [right(hb), (220, cy(hb)), (220, L_import), (sb[0], L_import), top(sb)],
+        "1",
+        badge_xy=(580, L_import - 48),
+    )
+    add_route([right(hb), left(ab)], "2", badge_xy=((hb[2] + ab[0]) // 2, cy(hb) - 56))
+    add_route(
+        [bottom(ab), (cx(ab), row_mid_y - 62), (rb[0], row_mid_y - 62), top(rb)],
         "3",
-        badge_at=(540, 740),
+        badge_xy=(cx(ab) + 60, row_mid_y - 98),
     )
+    add_route([right(rb), left(surb)], "4", badge_xy=((rb[2] + surb[0]) // 2, row_mid_y - 52))
+    add_route([right(surb), left(bugb)], "5", badge_xy=((surb[2] + bugb[0]) // 2, row_mid_y - 52))
+    add_route([right(bugb), left(vb)], "6", badge_xy=((bugb[2] + vb[0]) // 2, row_mid_y - 52))
+    add_route([right(vb), left(repb)], "11", badge_xy=((vb[2] + repb[0]) // 2, row_mid_y - 52))
 
-    # 4–6 pipeline
-    ortho_arrow(d, [edge_right(recon), edge_left(surface)], "4", badge_at=(620, lane_y))
-    ortho_arrow(d, [edge_right(surface), edge_left(hunters)], "5", badge_at=(860, lane_y))
-    ortho_arrow(d, [edge_right(hunters), edge_left(verifier)], "6", badge_at=(1140, lane_y))
+    log_y = cy(logb)
+    poly(d, [(spine_x, sb[3]), (spine_x, log_y)], AUDIT, 3)
+    for b in [sb, rb, surb, bugb, vb, repb]:
+        yy = cy(b)
+        poly(d, [(b[2], yy), (spine_x, yy)], AUDIT, 2)
+    add_route([(spine_x, log_y), left(logb)], "7", color=AUDIT, badge_xy=((spine_x + logb[0]) // 2, log_y - 54))
 
-    # 11 verifier -> reporter
-    ortho_arrow(d, [edge_right(verifier), edge_left(reporter)], "11", badge_at=(1380, lane_y))
-
-    # 7 — audit bus (rail below scope, taps from components)
-    audit_y = 400
-    d.line([(scope[0], audit_y), (bus_x, audit_y)], fill=AUDIT, width=3)
-    for box in (scope, recon, surface, hunters, verifier, reporter):
-        cx = (box[0] + box[2]) // 2
-        start = (cx, box[3]) if box == scope else (cx, box[1])
-        if box == scope:
-            start = (cx, box[3])
-        else:
-            start = (cx, box[1])
-        d.line([start, (cx, audit_y)], fill=AUDIT, width=2)
-    ortho_arrow(d, [(bus_x, audit_y), (log[0], audit_y)], "7", color=AUDIT, badge_at=(1740, audit_y))
-
-    # 8 — hunters -> scope guard (south then into shield base)
-    ortho_arrow(
-        d,
-        [edge_bottom(hunters), (1040, 1010), (1040, scope[3])],
+    add_route(
+        [top(bugb), (cx(bugb), agent_bottom + 48), (cx(sb), agent_bottom + 48), (cx(sb), sb[3])],
         "8",
-        badge_at=(1040, 940),
+        badge_xy=(cx(sb) + 72, agent_bottom + 14),
     )
 
-    # 9 — allowed egress (top rail)
-    ortho_arrow(
-        d,
-        [edge_right(scope), (2060, scope_lane_y), (2060, (target[1] + target[3]) // 2), edge_left(target)],
-        "9",
-        badge_at=(1900, scope_lane_y),
-    )
+    srx = sb[2]
+    ay, dy = sb[1] + 34, sb[1] + 58
+    add_route([(srx, ay), (egress_x, ay), (egress_x, cy(tb)), left(tb)], "9", badge_xy=((srx + egress_x) // 2, ay - 50))
+    add_route([(srx, dy), (egress_x, dy), (egress_x, cy(bb)), left(bb)], "10", color=FLOW_BLOCK, badge_xy=((srx + egress_x) // 2, dy - 50))
 
-    # 10 — blocked (bottom perimeter rail, clears pipeline)
-    block_y = 1160
-    ortho_arrow(
-        d,
-        [edge_bottom(scope), ((scope[0] + scope[2]) // 2, block_y), edge_left(blocked)],
-        "10",
-        color=FLOW_BLOCK,
-        badge_at=(1650, block_y),
-    )
+    add_route([bottom(bugb), top(lb)], "12", badge_xy=(cx(bugb) + 64, (bugb[3] + lb[1]) // 2), bidir=True)
 
-    # 12 — hunters <-> LLM
-    ortho_arrow(d, [edge_bottom(hunters), edge_top(llm)], "12", bidirectional=True, badge_at=(1000, 1010))
-
-    # 13 — reporter -> hunter review (bottom channel y=1320)
-    review_y = 1320
-    ortho_arrow(
-        d,
-        [edge_bottom(reporter), (reporter[2], review_y), (hunter[0] + 100, review_y), edge_bottom(hunter)],
+    add_route(
+        [bottom(repb), (cx(repb), L_review), (cx(hb), L_review), bottom(hb)],
         "13",
-        badge_at=(900, review_y),
+        badge_xy=((cx(repb) + cx(hb)) // 2, L_review + 48),
+    )
+    add_route(
+        [bottom(hb), (cx(hb), L_submit), (egress_x, L_submit), (egress_x, cy(pb)), left(pb)],
+        "14",
+        badge_xy=((cx(hb) + egress_x) // 2, L_submit + 48),
     )
 
-    # 14 — hunter -> platform submit
-    ortho_arrow(
-        d,
-        [(hunter[2], hunter[3]), (hunter[2], 1050), edge_left(platform)],
-        "14",
-        badge_at=(1200, 1050),
-    )
+    # --- cards on top of routes ---
+    draw_card(d, hunter, draw_person)
+    draw_card(d, approval, draw_approval)
+    draw_card(d, scope, draw_shield)
+    for node, col in agents:
+        draw_card(d, node, lambda dr, ir, c=col: draw_robot(dr, ir, c))
+    draw_card(d, llm, draw_cloud)
+    draw_card(d, log, draw_log)
+    draw_card(d, target, draw_target)
+    draw_card(d, blocked, draw_block)
+    draw_card(d, platform, draw_platform)
+
+    d.text((dock_x1 + 88, dock_y1 + 14), "Docker container — BountyHarness runtime", fill=DOCKER_BORDER, font=font(21, True))
+
+    for pos, num, color in badges:
+        draw_badge(d, pos, num, color)
 
     cap = "Figure 1 — BountyHarness data and control flow"
-    fnt_c = font(22)
-    cw = fnt_c.getlength(cap) if hasattr(fnt_c, "getlength") else 300
-    d.text(((W - cw) / 2, H - 52), cap, fill=SUB, font=fnt_c)
+    fc = font(22)
+    d.text(((W - text_w(cap, fc)) / 2, H - 48), cap, fill=SUB, font=fc)
+
+    for nm in (hunter, target, blocked, platform, log, llm):
+        assert nm["box"][2] <= W - MARGIN, f"{nm['title']} clips canvas"
 
     img.save(OUT, format="PNG")
     print(f"Wrote {OUT} ({W}x{H})")
