@@ -33,8 +33,8 @@ BountyHarness helps you run structured recon, attack-surface mapping, bug-class 
 3. **Endpoints** — **Surface Map** → **Bug Hunters**.
 4. **Candidate bugs** — **Bug Hunters** → **Verifier**.
 5. **Verified bugs** — **Verifier** → **Reporter**.
-6. **Draft report** — **Reporter** → **Hunter** (rail along the top of the pipeline).
-7. **Submit** — **Hunter** → **Platform** (down the right side, into Platform).
+6. **Draft report** — **Reporter** → **Hunter** (above the container, straight across to Hunter).
+7. **Submit** — **Hunter** → **Platform** (straight down to Platform, under Hunter).
 8. **Every request** — pipeline → **Scope Guard** (default-deny enforcement).
 9. **Allowed** — **Scope Guard** → **in-scope target**.
 10. **Out of scope** — **Scope Guard** → **Blocked** (denied traffic).

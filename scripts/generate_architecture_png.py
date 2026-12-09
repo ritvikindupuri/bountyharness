@@ -231,12 +231,13 @@ def build_dot() -> str:
         "platform": node_label("platform.png", "Platform", "H1 / Bugcrowd", "#2e9a68"),
     }
     decls = "\n".join(f"  {name} [label={label}]" for name, label in nodes.items())
-    # polyline, not ortho: orthogonal edges discard edge labels.
+    # ortho keeps the routed arrows axis-aligned. Pipeline captions are nodes,
+    # so they survive; the two long return paths use xlabel.
     # minlen=0 keeps a row on one rank and still draws left to right.
     return f"""digraph BountyHarness {{
   graph [
     rankdir=TB
-    splines=polyline
+    splines=ortho
     compound=true
     newrank=true
     ranksep={RANKSEP}
@@ -264,7 +265,6 @@ def build_dot() -> str:
   l_approve -> approval [minlen=0 style=dashed color="{AMBER}" arrowtail=none]
   approval -> llm [minlen=0 style=invis]
 
-  hunter -> recon [label={edge_label("1 · Program scope")} weight=10]
   recon -> l2 [minlen=0 arrowhead=none]
   l2 -> surface [minlen=0]
   surface -> l3 [minlen=0 arrowhead=none]
@@ -284,26 +284,34 @@ def build_dot() -> str:
   sp1 -> inscope [minlen=0 style=invis]
   inscope -> sp2 [minlen=0 style=invis]
   sp2 -> blocked [minlen=0 style=invis]
-  blocked -> platform [minlen=0 style=invis]
   sp1 [shape=point style=invis width=0.85]
   sp2 [shape=point style=invis width=0.55]
 
   llm -> hunters [dir=both style=dashed constraint=false color="{BLUE}" fontcolor="{BLUE_TEXT}" label={edge_label("Optional reasoning", BLUE_TEXT)}]
 
-  // Draft report returns along the top of the pipeline. The label sits in
-  // the padding above Reporter, off the card.
-  reporter:n -> hunter:n [constraint=false taillabel="6 · Draft report" fontsize=16 fontname="Liberation Sans" labeldistance=1.6 labelangle=15]
+  // Platform sits under Hunter, outside the container. Submit is the vertical.
+  hunter [group=hcol]
+  platform [group=hcol]
+  platform -> recon [minlen=0 style=invis weight=4]
+  hunter -> platform [label={edge_label("7 · Submit")} weight=8 minlen=2]
 
-  // Submit drops down the right side. `drop` is pinned to Reporter's column
-  // on the outcome rank, so the visible segments stay off the pipeline rail.
-  drop [shape=point style=invis width=0.05]
-  lab7 [shape=plain margin="0.08,0.02" fontsize=16 fontname="Liberation Sans" label="7 · Submit"]
-  reporter -> drop [style=invis minlen=2 weight=3]
-  platform -> lab7 [minlen=0 style=invis]
-  lab7 -> drop [minlen=0 style=invis]
-  hunter:n -> drop [constraint=false arrowhead=none]
-  drop -> lab7 [constraint=false arrowhead=none]
-  lab7 -> platform [constraint=false]
+  // Program scope leaves Hunter's right side, crosses the gap, and drops into Recon.
+  // The corner is a real node so the two legs stay orthogonal. A ranking edge
+  // from that corner back to Hunter flips the columns, so this one is the edge.
+  m_left [shape=point style=invis width=0.01 height=0.01]
+  hunter -> m_left [arrowhead=none minlen=1]
+  m_left -> recon:n [xlabel="1 · Program scope" fontsize={LABEL_PT} fontcolor="{TEXT}"]
+
+  // Draft report runs above the container. The ends are pinned to Platform's
+  // column and Reporter's column; the visible segments are not ranking edges.
+  rail_l [shape=point style=invis width=0.01 height=0.01]
+  rail_r [shape=point style=invis width=0.01 height=0.01]
+  rail_l -> platform [style=invis minlen=4 weight=80]
+  rail_r -> reporter [style=invis minlen=4 weight=80]
+  {{ rank=same; rail_l; rail_r }}
+  reporter:n -> rail_r [constraint=false arrowhead=none]
+  rail_l -> rail_r [constraint=false arrowhead=none xlabel="6 · Draft report" fontsize={LABEL_PT} fontcolor="{TEXT}"]
+  rail_l -> hunter:n [constraint=false]
 
   subgraph cluster_runtime {{
     label={cluster_label()}
@@ -408,13 +416,20 @@ def audit(graph: dict) -> list[str]:
     problems: list[str] = []
     boxes = _boxes(graph)
     labels = _labels(graph)
+    # Waypoint dots are invisible. A label may sit on one without covering a card.
+    invis = {
+        obj["name"]
+        for obj in graph.get("objects", [])
+        if "invis" in str(obj.get("style") or "")
+    }
     bb = [float(v) for v in graph["bb"].split(",")]
 
     for text, (x0, x1, y0, y1) in labels:
         hits = [
             name
             for name, box in boxes.items()
-            if x0 < box[1] - 3 and x1 > box[0] + 3 and y0 < box[3] - 3 and y1 > box[2] + 3
+            if name not in invis
+            and x0 < box[1] - 3 and x1 > box[0] + 3 and y0 < box[3] - 3 and y1 > box[2] + 3
         ]
         if hits:
             problems.append(f"label {text!r} overlaps {hits}")
