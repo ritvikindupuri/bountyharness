@@ -40,4 +40,4 @@ pip install pillow
 python scripts/generate_architecture_png.py
 ```
 
-Output: `docs/architecture.png` (Graphviz `dot`, rankdir=LR, orthogonal edges, embedded icons). The generator checks that labels do not cover nodes and that the PNG is at least 2400px wide.
+Output: `docs/architecture.png` (Graphviz `dot`, rankdir=TB, about 3000×1800 so it stays legible at the README's 1200px width, embedded icons). The generator checks that labels do not cover nodes and that the PNG is at least 2400px wide.

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Render docs/architecture.png with Graphviz (dot).
 
-Layout is rankdir=LR, splines=ortho. Node art is drawn to PNG and embedded
-in HTML-like labels. Rank separation is intentionally large: orthogonal
-edge labels sit toward the head of each edge, and a short gap lets them
-cover the next box.
+Layout is rankdir=TB so the figure is about 16:10 instead of a wide strip.
+Node art is drawn to PNG and embedded in HTML-like labels. "Every request"
+is one compound edge from the Pipeline agents cluster to Scope Guard.
 """
 
 from __future__ import annotations
@@ -23,12 +22,13 @@ ICON_DIR = ROOT / "docs" / "assets" / "icons"
 WHALE_SRC = ROOT / "docs" / "assets" / "docker-whale.png"
 WHALE_ICON = ICON_DIR / "docker-whale.png"
 
-DPI = 96
-RANKSEP = 6.4
-NODESEP = 1.55
-LABEL_PT = 18
+# DPI is chosen from the laid-out width so the PNG lands near 2800px.
+RANKSEP = 0.7
+NODESEP = 0.3
+LABEL_PT = 16
 TITLE_PT = 20
-SUB_PT = 14
+SUB_PT = 13
+ICON_PT = 64
 
 FLOW = "#18765c"
 BLOCK = "#c62828"
@@ -175,24 +175,15 @@ def node_label(
     subtitle: str,
     border: str = "#486ca8",
     fill: str = "white",
-    extra_pt: float = 0,
 ) -> str:
     src = (ICON_DIR / icon).as_posix()
-    # HTML WIDTH is in points. Extra space makes Scope Guard wider than the
-    # Action Log under it, so the "Out of scope" label can sit to the right
-    # of the log instead of on top of it.
-    extra = f'<TD WIDTH="{extra_pt}"></TD>' if extra_pt else ""
+    # Icon above the title. Side-by-side cards were ~3.6in wide, so five of
+    # them forced a strip; a stacked card is ~2.2in and leaves a 16:10 canvas.
     return f"""<
-<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" STYLE="ROUNDED" BGCOLOR="{fill}" COLOR="{border}">
-  <TR>
-    <TD FIXEDSIZE="TRUE" WIDTH="52" HEIGHT="52"><IMG SRC="{src}"/></TD>
-    <TD ALIGN="LEFT" BALIGN="LEFT">
-      <FONT FACE="Liberation Sans" POINT-SIZE="{TITLE_PT}" COLOR="{TEXT}"><B>{esc(title)}</B></FONT>
-      <BR ALIGN="LEFT"/>
-      <FONT FACE="Liberation Sans" POINT-SIZE="{SUB_PT}" COLOR="{MUTED}">{esc(subtitle)}</FONT>
-    </TD>
-    {extra}
-  </TR>
+<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="ROUNDED" BGCOLOR="{fill}" COLOR="{border}">
+  <TR><TD FIXEDSIZE="TRUE" WIDTH="{ICON_PT}" HEIGHT="{ICON_PT}"><IMG SRC="{src}"/></TD></TR>
+  <TR><TD><FONT FACE="Liberation Sans" POINT-SIZE="{TITLE_PT}" COLOR="{TEXT}"><B>{esc(title)}</B></FONT></TD></TR>
+  <TR><TD><FONT FACE="Liberation Sans" POINT-SIZE="{SUB_PT}" COLOR="{MUTED}">{esc(subtitle)}</FONT></TD></TR>
 </TABLE>>"""
 
 
@@ -201,6 +192,14 @@ def edge_label(text: str, color: str = TEXT) -> str:
         f'<<TABLE BORDER="0" CELLBORDER="0" CELLPADDING="2" CELLSPACING="0" BGCOLOR="#f8fafd">'
         f'<TR><TD><FONT FACE="Liberation Sans" POINT-SIZE="{LABEL_PT}" COLOR="{color}">{esc(text)}</FONT></TD></TR>'
         f"</TABLE>>"
+    )
+
+
+def text_node(name: str, text: str, color: str = TEXT) -> str:
+    """A label that occupies the gap between two same-rank cards."""
+    return (
+        f'  {name} [shape=plain margin="0.06,0.02" '
+        f'label=<<FONT FACE="Liberation Sans" POINT-SIZE="{LABEL_PT}" COLOR="{color}">{esc(text)}</FONT>>]'
     )
 
 
@@ -225,76 +224,86 @@ def build_dot() -> str:
         "hunters": node_label("hunters.png", "Bug Hunters", "Bug classes"),
         "verifier": node_label("verifier.png", "Verifier", "Reproduce"),
         "reporter": node_label("reporter.png", "Reporter", "Draft report"),
-        "scope": node_label("shield.png", "Scope Guard", "Default-deny", "#2d7ec8", "#eef5fc", extra_pt=170),
+        "scope": node_label("shield.png", "Scope Guard", "Default-deny", "#2d7ec8", "#eef5fc"),
         "log": node_label("log.png", "Action Log", "Append-only", "#b09a70", "#fbf7ef"),
         "inscope": node_label("target.png", "In-scope", "Authorized target", "#c45a5a"),
         "blocked": node_label("blocked.png", "Blocked", "Out of scope", "#c62828", "#fff5f5"),
         "platform": node_label("platform.png", "Platform", "H1 / Bugcrowd", "#2e9a68"),
     }
-    grouped = {"hunter", "recon", "surface", "hunters", "verifier", "reporter", "scope", "inscope"}
-    decls = "\n".join(
-        f"  {name} [label={label}{'' if name not in grouped else ' group=main'}]"
-        for name, label in nodes.items()
-    )
+    decls = "\n".join(f"  {name} [label={label}]" for name, label in nodes.items())
+    # polyline, not ortho: orthogonal edges discard edge labels.
+    # minlen=0 keeps a row on one rank and still draws left to right.
     return f"""digraph BountyHarness {{
   graph [
-    rankdir=LR
-    splines=ortho
+    rankdir=TB
+    splines=polyline
+    compound=true
+    newrank=true
     ranksep={RANKSEP}
     nodesep={NODESEP}
-    newrank=true
-    esep=36
-    pad="1.15,1.35"
+    pad="0.5,0.65"
     bgcolor="#f8fafd"
     fontname="Liberation Sans"
     label="BountyHarness — System Architecture"
     labelloc=t
-    fontsize=32
+    fontsize=28
     forcelabels=true
     outputorder=edgesfirst
   ]
   node [shape=none margin=0 fontname="Liberation Sans"]
-  edge [fontname="Liberation Sans" fontsize={LABEL_PT} color="{FLOW}" penwidth=2.0 arrowsize=0.85]
+  edge [fontname="Liberation Sans" fontsize={LABEL_PT} color="{FLOW}" penwidth=2.4 arrowsize=0.9]
 
 {decls}
+{text_node("l_approve", "Approve risky tests", AMBER_TEXT)}
+{text_node("l2", "2 · Live assets")}
+{text_node("l3", "3 · Endpoints")}
+{text_node("l4", "4 · Candidate bugs")}
+{text_node("l5", "5 · Verified bugs")}
 
-  hunter -> recon [xlabel={edge_label("1 · Program scope")} weight=12]
-  recon -> surface [xlabel={edge_label("2 · Live assets")} weight=12]
-  surface -> hunters [xlabel={edge_label("3 · Endpoints")} weight=12]
-  hunters -> verifier [xlabel={edge_label("4 · Candidate bugs")} weight=12]
-  verifier -> reporter [xlabel={edge_label("5 · Verified bugs")} weight=12]
-  reporter -> scope [xlabel={edge_label("8 · Every request")} weight=12]
-  scope -> inscope [xlabel={edge_label("9 · Allowed")} weight=8]
-  scope:e -> blocked:w [xlabel={edge_label("10 · Out of scope", BLOCK)} color="{BLOCK}" fontcolor="{BLOCK}"]
+  hunter -> l_approve [minlen=0 style=dashed color="{AMBER}" arrowhead=none arrowtail=normal dir=both]
+  l_approve -> approval [minlen=0 style=dashed color="{AMBER}" arrowtail=none]
+  approval -> llm [minlen=0 style=invis]
 
-  {{ rank=same; approval; recon }}
-  {{ rank=same; llm; hunters }}
-  {{ rank=same; scope; log }}
-  {{ rank=same; inscope; blocked; platform }}
-  inscope -> blocked -> platform [style=invis constraint=false weight=30]
+  hunter -> recon [label={edge_label("1 · Program scope")} weight=10]
+  recon -> l2 [minlen=0 arrowhead=none]
+  l2 -> surface [minlen=0]
+  surface -> l3 [minlen=0 arrowhead=none]
+  l3 -> hunters [minlen=0]
+  hunters -> l4 [minlen=0 arrowhead=none]
+  l4 -> verifier [minlen=0]
+  verifier -> l5 [minlen=0 arrowhead=none]
+  l5 -> reporter [minlen=0]
 
-  scope:s -> log:n [constraint=false xlabel={edge_label("11 · Logged")} color="{LOG_EDGE}"]
-  llm:s -> hunters:n [dir=both style=dashed constraint=false color="{BLUE}" fontcolor="{BLUE_TEXT}" xlabel={edge_label("Optional reasoning", BLUE_TEXT)}]
-  hunter:s -> platform:w [constraint=false xlabel={edge_label("7 · Submit")}]
+  // One edge from the middle of the pipeline cluster, not from Reporter.
+  hunters -> scope [ltail=cluster_pipeline weight=12 label={edge_label("8 · Every request")}]
 
-  // Corner above the pipeline: Approval Gate <-> Hunter, clear of "Program scope".
-  bend [shape=point width=0.05 height=0.05 label="" style=invis]
-  {{ rank=same; bend; hunter }}
-  bend -> hunter [style=invis constraint=true minlen=0 weight=40]
-  approval:w -> bend:e [dir=back style=dashed constraint=false color="{AMBER}" fontcolor="{AMBER_TEXT}" xlabel={edge_label("Approve risky tests", AMBER_TEXT)}]
-  bend:s -> hunter:n [dir=forward style=dashed constraint=false color="{AMBER}"]
+  scope -> log [label={edge_label("11 · Logged")} color="{LOG_EDGE}"]
+  scope -> inscope [label={edge_label("9 · Allowed")}]
+  scope -> blocked [label={edge_label("10 · Out of scope", BLOCK)} color="{BLOCK}" fontcolor="{BLOCK}"]
+  log -> sp1 [minlen=0 style=invis]
+  sp1 -> inscope [minlen=0 style=invis]
+  inscope -> sp2 [minlen=0 style=invis]
+  sp2 -> blocked [minlen=0 style=invis]
+  blocked -> platform [minlen=0 style=invis]
+  sp1 [shape=point style=invis width=0.85]
+  sp2 [shape=point style=invis width=0.55]
 
-  // Rail under the pipeline, above the submit line: Reporter -> Hunter.
-  draft_l [shape=point width=0.05 height=0.05 label="" style=invis group=under]
-  draft_r [shape=point width=0.05 height=0.05 label="" style=invis group=under]
-  log [group=under]
-  {{ rank=same; draft_l; hunter }}
-  {{ rank=same; draft_r; reporter }}
-  hunter -> draft_l [style=invis constraint=true minlen=0 weight=40]
-  reporter -> draft_r [style=invis constraint=true minlen=0 weight=40]
-  reporter:n -> draft_r:s [arrowhead=none constraint=false color="{FLOW}" penwidth=2]
-  draft_r:w -> draft_l:e [constraint=false color="{FLOW}" penwidth=2 xlabel={edge_label("6 · Draft report")}]
-  draft_l:n -> hunter:s [constraint=false color="{FLOW}" penwidth=2]
+  llm -> hunters [dir=both style=dashed constraint=false color="{BLUE}" fontcolor="{BLUE_TEXT}" label={edge_label("Optional reasoning", BLUE_TEXT)}]
+
+  // Draft report returns along the top of the pipeline. The label sits in
+  // the padding above Reporter, off the card.
+  reporter:n -> hunter:n [constraint=false taillabel="6 · Draft report" fontsize=16 fontname="Liberation Sans" labeldistance=1.6 labelangle=15]
+
+  // Submit drops down the right side. `drop` is pinned to Reporter's column
+  // on the outcome rank, so the visible segments stay off the pipeline rail.
+  drop [shape=point style=invis width=0.05]
+  lab7 [shape=plain margin="0.08,0.02" fontsize=16 fontname="Liberation Sans" label="7 · Submit"]
+  reporter -> drop [style=invis minlen=2 weight=3]
+  platform -> lab7 [minlen=0 style=invis]
+  lab7 -> drop [minlen=0 style=invis]
+  hunter:n -> drop [constraint=false arrowhead=none]
+  drop -> lab7 [constraint=false arrowhead=none]
+  lab7 -> platform [constraint=false]
 
   subgraph cluster_runtime {{
     label={cluster_label()}
@@ -303,15 +312,30 @@ def build_dot() -> str:
     style="rounded,filled"
     fillcolor="#ecf5ff"
     color="#2496ed"
-    penwidth=2.4
-    margin=40
-    approval; llm; recon; surface; hunters; verifier; reporter; draft_r; scope; log;
+    penwidth=2.6
+    margin=22
+
+    subgraph cluster_pipeline {{
+      label="Pipeline agents"
+      labeljust=l
+      fontsize=16
+      fontname="Liberation Sans"
+      fontcolor="#1d4e89"
+      style="rounded,filled"
+      fillcolor="#f8fafd"
+      color="#7aa2d4"
+      penwidth=1.6
+      margin=16
+      recon; l2; surface; l3; hunters; l4; verifier; l5; reporter;
+    }}
+
+    approval; llm; scope;
   }}
 }}
 """
 
 
-def render(dot: str, png: Path) -> dict:
+def layout_json(dot: str) -> dict:
     if shutil.which("dot") is None:
         sys.exit("graphviz is required (apt install graphviz / brew install graphviz)")
     json_proc = subprocess.run(
@@ -322,8 +346,12 @@ def render(dot: str, png: Path) -> dict:
     )
     if json_proc.returncode != 0:
         sys.exit(json_proc.stderr)
+    return json.loads(json_proc.stdout)
+
+
+def render_png(dot: str, png: Path, dpi: int) -> None:
     png_proc = subprocess.run(
-        ["dot", f"-Gdpi={DPI}", "-Tpng", "-o", str(png)],
+        ["dot", f"-Gdpi={dpi}", "-Tpng", "-o", str(png)],
         input=dot,
         text=True,
         capture_output=True,
@@ -332,7 +360,6 @@ def render(dot: str, png: Path) -> dict:
         sys.exit(png_proc.stderr)
     if png_proc.stderr.strip():
         print(png_proc.stderr.strip())
-    return json.loads(json_proc.stdout)
 
 
 def _boxes(graph: dict) -> dict[str, tuple[float, float, float, float]]:
@@ -354,7 +381,7 @@ def _labels(graph: dict) -> list[tuple[str, tuple[float, float, float, float]]]:
                 cx, cy = op["pt"]
                 half = op["width"] / 2
                 # Liberation Sans 18pt is about 18pt tall; keep a little padding.
-                found.append((op["text"], (cx - half, cx + half, cy - 12, cy + 12)))
+                found.append((op["text"], (cx - half, cx + half, cy - 11, cy + 11)))
     return found
 
 
@@ -420,31 +447,53 @@ def audit(graph: dict) -> list[str]:
         # before clipping. More than two means it cuts through a third node.
         if len(own) > 2:
             problems.append(f"edge {text!r} passes through {sorted(own)}")
+        for other, (x0, x1, y0, y1) in labels:
+            if other == text:
+                continue
+            for (ax, ay), (bx, by) in _segments(edge):
+                # Sample the open segment and see if it cuts another label.
+                hit = False
+                for step in range(1, 24):
+                    t = step / 24
+                    px, py = ax + (bx - ax) * t, ay + (by - ay) * t
+                    if x0 + 2 < px < x1 - 2 and y0 + 2 < py < y1 - 2:
+                        hit = True
+                        break
+                if hit:
+                    problems.append(f"edge {text!r} crosses label {other!r}")
+                    break
     return problems
 
 
 def add_caption(png: Path) -> None:
     img = Image.open(png).convert("RGBA")
     caption = "Figure 1 — BountyHarness data and control flow"
-    face = font(28)
-    pad_x, pad_y = 36, 28
-    # Extra side margin so boxes that sit on the Graphviz crop still have air.
-    side = 28
+    # ~18px when the README shows the image at 1200px wide.
+    face = font(max(32, round(img.width * 18 / 1200)))
+    side = max(24, round(img.width * 0.012))
+    footer = max(56, round(img.width * 0.028))
     width = img.width + side * 2
-    footer = 64
     canvas = Image.new("RGBA", (width, img.height + footer), (248, 250, 253, 255))
     canvas.paste(img, (side, 0), img)
     draw = ImageDraw.Draw(canvas)
     tw = draw.textlength(caption, font=face)
-    draw.text(((width - tw) / 2, img.height + pad_y - 8), caption, fill=(70, 80, 94), font=face)
+    draw.text(((width - tw) / 2, img.height + (footer - face.size) / 2), caption, fill=(70, 80, 94), font=face)
     canvas.convert("RGB").save(png, format="PNG")
 
 
 def main() -> None:
     write_icons()
     dot = build_dot()
-    graph = render(dot, OUT)
+    graph = layout_json(dot)
+    bb = [float(v) for v in graph["bb"].split(",")]
+    width_in = bb[2] / 72
+    height_in = bb[3] / 72
+    # Rasterize so the figure is about 2800px wide. Point sizes then stay
+    # legible when the README scales that image to 1200px.
+    dpi = max(100, round(2800 / width_in))
+    print(f"layout {width_in:.2f}in x {height_in:.2f}in aspect {width_in/height_in:.2f} dpi {dpi}")
     problems = audit(graph)
+    render_png(dot, OUT, dpi)
     if problems:
         print("Layout audit failed:")
         for item in problems:
@@ -452,9 +501,12 @@ def main() -> None:
         sys.exit(1)
     add_caption(OUT)
     with Image.open(OUT) as img:
-        print(f"Wrote {OUT} ({img.width}x{img.height})")
+        aspect = img.width / img.height
+        print(f"Wrote {OUT} ({img.width}x{img.height}, aspect {aspect:.2f})")
         if img.width < 2400:
             sys.exit(f"diagram is only {img.width}px wide; expected at least 2400")
+        if not 1.35 <= aspect <= 1.85:
+            sys.exit(f"aspect {aspect:.2f} is outside 16:10 (1.35–1.85)")
 
 
 if __name__ == "__main__":
