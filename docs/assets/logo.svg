@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="BountyHarness logo">
+  <defs>
+  <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#2d5fc8"/>
+    <stop offset="100%" stop-color="#1a9d6f"/>
+  </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="24" fill="#0f172a"/>
+  <path d="M28 78 L60 28 L92 78 Z" fill="url(#g)" opacity="0.95"/>
+  <circle cx="60" cy="72" r="14" fill="#f8fafc"/>
+  <path d="M54 72 L58 76 L68 64" stroke="#0f172a" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <text x="60" y="108" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">BountyHarness</text>
+</svg>

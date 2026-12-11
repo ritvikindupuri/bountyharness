@@ -1,0 +1,24 @@
+services:
+  bountyharness:
+    build: .
+    image: bountyharness:1.0
+    environment:
+      BH_WORKSPACE: /workspace/programs/default
+      BH_LLM_PROVIDER: ${BH_LLM_PROVIDER:-openai}
+      BH_LLM_API_KEY: ${BH_LLM_API_KEY:-}
+      BH_LLM_MODEL: ${BH_LLM_MODEL:-gpt-4o-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - ./programs:/workspace/programs
+    working_dir: /workspace
+    command: ["version"]
+
+  demo-target:
+    build: .
+    image: bountyharness:1.0
+    entrypoint: ["python"]
+    ports:
+      - "8765:8765"
+    command: ["-m", "demo.vulnerable_app", "--host", "0.0.0.0", "--port", "8765"]
+    profiles:
+      - demo
